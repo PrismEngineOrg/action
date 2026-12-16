@@ -7,7 +7,7 @@ Platform names are lower-case:
 ```yaml
 steps:
   - uses: actions/checkout@v4
-  - uses: ./action
+  - uses: PrismEngineOrg/action@main
     with:
       platform: 3ds
 ```
