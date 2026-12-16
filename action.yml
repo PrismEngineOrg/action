@@ -1,0 +1,65 @@
+name: Build PrismEngine platform
+description: Build one PrismEngine target and upload its dist/<platform> output.
+inputs:
+  platform:
+    description: Prism CLI platform name (desktop, android, ios, 3ds, nds, gamecube, wii, wiiu, or switch).
+    required: true
+  install-devkitpro:
+    description: Install DevkitPro when the selected runner does not already provide it.
+    required: false
+    default: 'true'
+outputs:
+  platform:
+    description: Resolved platform name used for the build and artifact.
+    value: ${{ steps.resolve.outputs.platform }}
+runs:
+  using: composite
+  steps:
+    - name: Set up Rust
+      uses: dtolnay/rust-toolchain@stable
+    - name: Resolve target
+      id: resolve
+      shell: bash
+      env:
+        PRISM_PLATFORM: ${{ inputs.platform }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/resolve-platform.sh"
+    - name: Set up Java for Android
+      if: ${{ inputs.platform == 'android' }}
+      uses: actions/setup-java@v4
+      with:
+        distribution: temurin
+        java-version: '17'
+    - name: Set up Android SDK
+      if: ${{ inputs.platform == 'android' }}
+      uses: android-actions/setup-android@v3
+    - name: Install Android SDK components
+      if: ${{ inputs.platform == 'android' }}
+      shell: bash
+      run: sdkmanager --install 'platforms;android-34' 'build-tools;34.0.0' 'ndk;26.1.10909125' 'cmake;3.22.1'
+    - name: Set up Gradle for Android
+      if: ${{ inputs.platform == 'android' }}
+      uses: gradle/actions/setup-gradle@v3
+      with:
+        gradle-version: '8.6'
+    - name: Install Prism CLI
+      shell: bash
+      run: cargo install prismengine-cli
+    - name: Install DevkitPro if needed
+      if: >-
+        ${{ inputs.install-devkitpro == 'true' && contains(fromJSON('["3ds","wii","gamecube","nds","wiiu","switch"]'), inputs.platform) }}
+      shell: bash
+      env:
+        PRISM_PLATFORM: ${{ inputs.platform }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/install-devkitpro.sh"
+    - name: Build platform
+      shell: bash
+      env:
+        PRISM_PLATFORM: ${{ steps.resolve.outputs.platform }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/build.sh"
+    - name: Upload platform artifact
+      uses: actions/upload-artifact@v4
+      with:
+        name: PrismEngine-${{ steps.resolve.outputs.platform }}-${{ runner.os }}
+        path: ${{ github.workspace }}/dist/${{ steps.resolve.outputs.platform }}/
+        if-no-files-found: error
+        compression-level: 6
